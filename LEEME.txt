@@ -1,0 +1,28 @@
+ISAAC MOD LAUNCHER
+==================
+
+Que hace:
+  Elegis que mods de tu Steam Workshop cargar, los guardas como "perfil",
+  y lanzas The Binding of Isaac SOLO con esos mods.
+
+Como abrir:
+  - Doble clic en "Isaac Mod Launcher" (acceso directo del Escritorio), o
+  - Doble clic en "Isaac Launcher.cmd" dentro de esta carpeta.
+
+Como usar:
+  1. Izquierda: tu biblioteca (todos los mods suscritos en Steam). Marca los que quieras.
+  2. Boton "Guardar" -> le pones nombre -> queda como perfil (columna derecha).
+  3. Selecciona un perfil para volver a cargar esos mods marcados.
+  4. Boton rojo "JUGAR CON ESTE PERFIL" -> arma la carpeta y abre Isaac.
+
+Como funciona (por dentro):
+  - No copia archivos: crea "junctions" (enlaces) desde la carpeta mods\ del juego
+    hacia los mods del Workshop. Instantaneo y no duplica espacio.
+  - Al jugar: borra los enlaces del perfil anterior y crea los del nuevo. Reversible.
+  - Mods instalados a mano (no de Steam) se activan/desactivan con disable.it.
+  - Lanza via Steam, asi cuentan logros normalmente.
+
+Perfiles guardados en:
+  Documentos\IsaacLauncher\profiles\*.json  (editables/portables)
+
+Nota: cerra el juego antes de cambiar de perfil.
