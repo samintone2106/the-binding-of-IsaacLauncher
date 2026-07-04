@@ -27,11 +27,12 @@ function Get-GameExe { foreach($r in Get-LibraryRoots){ $e=Join-Path $r 'steamap
 function Get-WorkshopDir { foreach($r in Get-LibraryRoots){ $w=Join-Path $r "steamapps\workshop\content\$APPID"; if(Test-Path $w){return $w} }; return $null }
 function Get-ModsDir { $exe=Get-GameExe; if($exe){ return (Join-Path (Split-Path $exe -Parent) 'mods') }; foreach($r in Get-LibraryRoots){ $m=Join-Path $r 'steamapps\common\The Binding of Isaac Rebirth\mods'; if(Test-Path (Split-Path $m -Parent)){return $m} }; return $null }
 $script:GameExe=Get-GameExe; $script:WorkshopDir=Get-WorkshopDir; $script:ModsDir=Get-ModsDir
+$script:IsaacIcon=$null; if($script:GameExe){ try{ $script:IsaacIcon=([Drawing.Icon]::ExtractAssociatedIcon($script:GameExe)).ToBitmap() }catch{} }
 
 # ---------------- BIBLIOTECA + MOTOR ----------------
-function Read-ModMeta([string]$dir){ $meta=Join-Path $dir 'metadata.xml'; $name=Split-Path $dir -Leaf; $mid=$name; $mdir=$name
-    if(Test-Path $meta){ try{ [xml]$x=Get-Content $meta -Raw -Encoding UTF8; if($x.metadata.name){$name=([string]$x.metadata.name).Trim()}; if($x.metadata.id){$mid=([string]$x.metadata.id).Trim()}; if($x.metadata.directory){$mdir=([string]$x.metadata.directory).Trim()} }catch{} }
-    [pscustomobject]@{ Name=$name; Id=$mid; Directory=$mdir; Path=$dir } }
+function Read-ModMeta([string]$dir){ $meta=Join-Path $dir 'metadata.xml'; $name=Split-Path $dir -Leaf; $mid=$name; $mdir=$name; $desc=''
+    if(Test-Path $meta){ try{ [xml]$x=Get-Content $meta -Raw -Encoding UTF8; if($x.metadata.name){$name=([string]$x.metadata.name).Trim()}; if($x.metadata.id){$mid=([string]$x.metadata.id).Trim()}; if($x.metadata.directory){$mdir=([string]$x.metadata.directory).Trim()}; if($x.metadata.description){$desc=([string]$x.metadata.description).Trim()} }catch{} }
+    [pscustomobject]@{ Name=$name; Id=$mid; Directory=$mdir; Path=$dir; Description=$desc } }
 function Read-Library { $list=New-Object System.Collections.ArrayList
     if($script:ModsDir -and (Test-Path $script:ModsDir)){ foreach($d in Get-ChildItem $script:ModsDir -Directory -EA SilentlyContinue){ $o=Read-ModMeta $d.FullName; $o|Add-Member Source 'installed' -Force; $o|Add-Member Enabled (-not (Test-Path (Join-Path $d.FullName 'disable.it'))) -Force; [void]$list.Add($o) } }
     ,($list | Sort-Object Name) }
@@ -88,7 +89,10 @@ function Load-FitBmp([string]$path,[int]$sz,[bool]$round){ try{
     $scale=[Math]::Max($sz/$img.Width,$sz/$img.Height); $w=[int]($img.Width*$scale); $h=[int]($img.Height*$scale); $g.DrawImage($img,[int](($sz-$w)/2),[int](($sz-$h)/2),$w,$h)
     $g.Dispose(); $img.Dispose(); return $bmp }catch{ return $null } }
 function Get-ModBmp([string]$id,[string]$name,[int]$sz){ $tp=Get-CachedThumbPath $id; if(-not $tp){ $tp=Get-LocalImage (Join-Path $script:ModsDir "") $id }; $b=$null; if($tp){ $b=Load-FitBmp $tp $sz $false }; if(-not $b){ $b=New-TileBmp $name $id $sz $false }; return $b }
-function Get-ProfileBmp([string]$name,[int]$sz){ $pp=Get-PpicPath $name; $b=$null; if($pp){ $b=Load-FitBmp $pp $sz $true }; if(-not $b){ $b=New-TileBmp $name $name $sz $true }; return $b }
+function New-IsaacRound([int]$sz){ $b=New-Object Drawing.Bitmap $sz,$sz; $g=[Drawing.Graphics]::FromImage($b); $g.SmoothingMode='AntiAlias'; $g.InterpolationMode='HighQualityBicubic'
+    $gp=New-Object Drawing.Drawing2D.GraphicsPath; $gp.AddEllipse(0,0,$sz,$sz); $g.SetClip($gp); $g.Clear([Drawing.Color]::FromArgb(44,45,54))
+    if($script:IsaacIcon){ $pad=[int]($sz*0.10); $g.DrawImage($script:IsaacIcon,$pad,$pad,($sz-2*$pad),($sz-2*$pad)) }; $g.Dispose(); return $b }
+function Get-ProfileBmp([string]$name,[int]$sz){ $pp=Get-PpicPath $name; $b=$null; if($pp){ $b=Load-FitBmp $pp $sz $true }; if(-not $b){ if($script:IsaacIcon){ $b=New-IsaacRound $sz } else { $b=New-TileBmp $name $name $sz $true } }; return $b }
 
 # ============================================================
 #  UI
@@ -129,6 +133,8 @@ $top.Controls.Add($btnRefresh)
 $sub=New-Object Windows.Forms.Panel; $sub.Dock='Top'; $sub.Height=44; $sub.BackColor=$C.Bg; $form.Controls.Add($sub)
 $lblView=New-Object Windows.Forms.Label; $lblView.Text='Vista:'; $lblView.ForeColor=$C.Muted; $lblView.Font=$F.Small; $lblView.AutoSize=$true; $lblView.Location=New-Object Drawing.Point(16,14); $sub.Controls.Add($lblView)
 foreach($b in @($segG,$segI,$segN,$chEstado,$chId)){ $sub.Controls.Add($b) }
+$btnWork=New-Object Windows.Forms.Button; $btnWork.Text='+ Steam Workshop'; $btnHelp=New-Object Windows.Forms.Button; $btnHelp.Text='?  Como funciona'
+foreach($b in @($btnWork,$btnHelp)){ $b.FlatStyle='Flat'; $b.FlatAppearance.BorderColor=$C.Line; $b.FlatAppearance.BorderSize=1; $b.BackColor=$C.Card; $b.ForeColor=$C.Text; $b.Font=$F.Small; $b.Height=30; $sub.Controls.Add($b) }
 $btnPlay=New-Object Windows.Forms.Button; $btnPlay.Text='JUGAR'; $btnPlay.FlatStyle='Flat'; $btnPlay.FlatAppearance.BorderSize=0; $btnPlay.BackColor=$C.Accent; $btnPlay.ForeColor=[Drawing.Color]::White; $btnPlay.Font=$F.Btn; $btnPlay.Height=36; $btnPlay.Width=120; $btnPlay.Visible=$false
 $btnPlay.Add_MouseEnter({ $btnPlay.BackColor=$C.AccentH }); $btnPlay.Add_MouseLeave({ $btnPlay.BackColor=$C.Accent }); $top.Controls.Add($btnPlay)
 
@@ -145,7 +151,14 @@ foreach($b in @($btnEdit,$btnDel)){ $b.FlatStyle='Flat'; $b.FlatAppearance.Borde
 $lv=New-Object Windows.Forms.ListView; $lv.Dock='Fill'; $lv.CheckBoxes=$true; $lv.BorderStyle='None'; $lv.BackColor=$C.Bg; $lv.ForeColor=$C.Text; $lv.Font=$F.Body
 $lv.View='LargeIcon'; $lv.LargeImageList=$img96; $lv.SmallImageList=$img40; $lv.MultiSelect=$false
 [void]$lv.Columns.Add('Mod',360); [void]$lv.Columns.Add('Estado',80); [void]$lv.Columns.Add('ID',130)
-$mainWrap=New-Object Windows.Forms.Panel; $mainWrap.Dock='Fill'; $mainWrap.BackColor=$C.Bg; $mainWrap.Padding=New-Object Windows.Forms.Padding(10,8,10,26); $form.Controls.Add($mainWrap); $mainWrap.BringToFront()
+$mainWrap=New-Object Windows.Forms.Panel; $mainWrap.Dock='Fill'; $mainWrap.BackColor=$C.Bg; $mainWrap.Padding=New-Object Windows.Forms.Padding(10,8,10,4); $form.Controls.Add($mainWrap); $mainWrap.BringToFront()
+# panel de detalle (que hace el mod)
+$detail=New-Object Windows.Forms.Panel; $detail.Dock='Bottom'; $detail.Height=100; $detail.BackColor=$C.Panel; $detail.Padding=New-Object Windows.Forms.Padding(14,10,14,10)
+$detName=New-Object Windows.Forms.Label; $detName.Dock='Top'; $detName.Height=24; $detName.Font=$F.H2; $detName.ForeColor=$C.Text; $detName.Text='Clic en un mod para ver que hace'
+$btnModSteam=New-Object Windows.Forms.Button; $btnModSteam.Dock='Right'; $btnModSteam.Width=150; $btnModSteam.Text='Ver en Steam'; $btnModSteam.FlatStyle='Flat'; $btnModSteam.FlatAppearance.BorderColor=$C.Line; $btnModSteam.BackColor=$C.Card; $btnModSteam.ForeColor=$C.Text; $btnModSteam.Font=$F.Small; $btnModSteam.Visible=$false
+$detDesc=New-Object Windows.Forms.Label; $detDesc.Dock='Fill'; $detDesc.Font=$F.Small; $detDesc.ForeColor=$C.Muted; $detDesc.Text=''
+$detail.Controls.Add($detName); $detail.Controls.Add($btnModSteam); $detail.Controls.Add($detDesc)
+$mainWrap.Controls.Add($detail)
 $mainWrap.Controls.Add($lv)
 $lblStatus=New-Object Windows.Forms.Label; $lblStatus.Dock='Bottom'; $lblStatus.Height=22; $lblStatus.ForeColor=$C.Muted; $lblStatus.Font=$F.Small; $lblStatus.TextAlign='MiddleLeft'; $form.Controls.Add($lblStatus)
 
@@ -160,6 +173,9 @@ function Do-Layout {
     foreach($b in @($segG,$segI,$segN)){ $b.Width=[Math]::Max(76,$b.PreferredSize.Width+16); $b.Location=New-Object Drawing.Point($x,7); $x+=($b.Width+4) }
     $x+=16
     foreach($b in @($chEstado,$chId)){ $b.Width=[Math]::Max(56,$b.PreferredSize.Width+16); $b.Location=New-Object Drawing.Point($x,7); $x+=($b.Width+4) }
+    $subw=$sub.ClientSize.Width
+    $btnHelp.Width=[Math]::Max(120,$btnHelp.PreferredSize.Width+14); $btnHelp.Location=New-Object Drawing.Point(($subw-$btnHelp.Width-14),7)
+    $btnWork.Width=[Math]::Max(120,$btnWork.PreferredSize.Width+14); $btnWork.Location=New-Object Drawing.Point(($btnHelp.Left-$btnWork.Width-8),7)
     $sw=$side.ClientSize.Width
     $btnNew.Location=New-Object Drawing.Point(($sw-$btnNew.Width-14),12)
     $lvProf.Location=New-Object Drawing.Point(10,44); $lvProf.Size=New-Object Drawing.Size(($sw-20),($side.ClientSize.Height-44-56-40))
@@ -220,6 +236,10 @@ $chEstado.Add_Click({ $script:ShowEstado=-not $script:ShowEstado; Update-SegStyl
 $chId.Add_Click({ $script:ShowId=-not $script:ShowId; Update-SegStyles; Render-Mods })
 $btnRefresh.Add_Click({ $lblStatus.Text='Actualizando...'; $form.Refresh(); $script:Library=Read-Library; try{ Ensure-Thumbs }catch{}; Build-ModImages; Render-Mods; $lblStatus.Text="$($script:Library.Count) mods instalados" })
 $lvProf.Add_SelectedIndexChanged({ if($script:Suppress){ return }; if($lvProf.SelectedItems.Count){ Select-Profile ([string]$lvProf.SelectedItems[0].Tag) } })
+$lv.Add_SelectedIndexChanged({ if($lv.SelectedItems.Count){ $id=[string]$lv.SelectedItems[0].Tag; $m=$script:Library | Where-Object { $_.Id -eq $id } | Select-Object -First 1; if($m){ $detName.Text=$m.Name; $detDesc.Text=$(if($m.Description){$m.Description}else{'(este mod no trae descripcion en su metadata)'}); $script:SelId=$id; $btnModSteam.Visible=$true } } })
+$btnModSteam.Add_Click({ if($script:SelId){ try{ Start-Process "steam://url/CommunityFilePage/$($script:SelId)" }catch{ Start-Process "https://steamcommunity.com/sharedfiles/filedetails/?id=$($script:SelId)" } } })
+$btnWork.Add_Click({ try{ Start-Process "steam://url/SteamWorkshopPage/$APPID" }catch{ Start-Process "https://steamcommunity.com/app/$APPID/workshop/" } })
+$btnHelp.Add_Click({ $msg="COMO FUNCIONA`n`n1. Suscribite a los mods que quieras en el Steam Workshop (boton '+ Steam Workshop'). Steam los descarga solo.`n2. En el launcher toca 'Actualizar' y apareceran aca con su portada.`n3. Crea un perfil (+ Nuevo); podes ponerle foto y descripcion.`n4. Marca los mods de ese perfil (se guardan solos).`n5. Toca JUGAR: activa SOLO esos mods y abre Isaac.`n`nClic en un mod = ves que hace (panel de abajo). 'Ver en Steam' abre su pagina.`nCerra Isaac antes de cambiar de perfil."; [Windows.Forms.MessageBox]::Show($msg,'Como funciona','OK','Information')|Out-Null })
 
 # dialogo perfil (nuevo/editar) con foto + descripcion
 function Show-ProfileDialog([string]$editName){
